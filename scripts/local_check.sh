@@ -49,6 +49,7 @@ SRC_PID=$!
 MANIFEST_URL="$SOURCE_URL/manifest/$OID" \
 SHARD_SOURCE_BASE_URL="$SOURCE_URL" \
 SHARD_TIMEOUT_SECONDS="${SHARD_TIMEOUT_SECONDS:-2}" MANIFEST_RETRIES=30 \
+DATA_DIR="$ROOT/data" \
 PYTHONPATH="$ROOT/api" \
   nohup "$PYTHON" -m uvicorn app.main:app --host 127.0.0.1 --port "$API_PORT" \
   >"$LOG_DIR/api.log" 2>&1 &

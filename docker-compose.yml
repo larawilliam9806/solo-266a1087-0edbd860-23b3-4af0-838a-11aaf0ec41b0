@@ -57,6 +57,12 @@ services:
       SHARD_TIMEOUT_SECONDS: "${SHARD_TIMEOUT_SECONDS:-4}"
       MAX_RANGE_BYTES: "67108864"
       MANIFEST_RETRIES: "60"
+      # Shared object data root: the restripe endpoint stages the new layout
+      # here and atomically replaces manifest.json to switch layouts.
+      DATA_DIR: /data
+      RESTRIPE_COMMIT_WAIT_SECONDS: "30"
+    volumes:
+      - ./data:/data
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:

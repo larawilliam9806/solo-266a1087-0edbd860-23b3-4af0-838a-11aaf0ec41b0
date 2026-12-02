@@ -1,6 +1,7 @@
 """Local HTTP shard source with programmable fault injection.
 
-Serves the on-disk layout produced by ``seed.py``:
+Serves the on-disk layout produced by ``seed.py`` (and, after a restripe,
+the layout that ``manifest.json``'s ``layout_dir`` points at):
 
     GET  /health
     GET  /manifest/{object_id}
@@ -79,6 +80,42 @@ def _object_dir(object_id: str) -> Path:
     return DATA_DIR / "objects" / object_id
 
 
+def _read_manifest_payload(object_id: str) -> dict | None:
+    """Read the object's manifest.json; None if missing/unparseable."""
+    try:
+        payload = json.loads((_object_dir(object_id) / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _stripes_dir(object_id: str) -> Path:
+    """Directory holding ``stripes/`` for the object's *active* layout.
+
+    The API's restripe endpoint atomically replaces manifest.json to point
+    at a new layout directory (``layout_dir``, e.g. ``layouts/000002``);
+    manifests written by seed.py have no such field and mean the legacy
+    ``<object>/stripes/`` directory.  Because the manifest is re-read for
+    every slice request, a committed restripe takes effect here immediately
+    (os.replace is atomic, so we never observe a half-written manifest).
+    """
+    layout_dir = ""
+    payload = _read_manifest_payload(object_id)
+    if payload is not None:
+        raw = payload.get("layout_dir", "")
+        if isinstance(raw, str):
+            layout_dir = raw
+    if layout_dir:
+        parts = layout_dir.split("/")
+        if Path(layout_dir).is_absolute() or any(p in ("", ".", "..") for p in parts):
+            raise HTTPException(
+                status_code=500,
+                detail=f"manifest for {object_id!r} has unsafe layout_dir {layout_dir!r}",
+            )
+        return _object_dir(object_id) / layout_dir / "stripes"
+    return _object_dir(object_id) / "stripes"
+
+
 def _fault_view(key: FaultKey, spec: FaultSpec) -> dict:
     return {"object_id": key[0], "stripe": key[1], "slice": key[2], **spec.model_dump(exclude={"object_id", "stripe", "slice"})}
 
@@ -137,7 +174,7 @@ async def get_shard(object_id: str, stripe: int, slice_id: str) -> Response:
         raise HTTPException(
             status_code=400, detail=f"slice_id must be one of {SLICE_IDS}"
         )
-    path = _object_dir(object_id) / "stripes" / str(stripe) / f"{slice_id}.bin"
+    path = _stripes_dir(object_id) / str(stripe) / f"{slice_id}.bin"
     if not path.is_file():
         raise HTTPException(
             status_code=404,

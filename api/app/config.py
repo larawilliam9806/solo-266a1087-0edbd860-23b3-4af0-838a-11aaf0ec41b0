@@ -23,6 +23,12 @@ class Settings:
     manifest_retries: int
     host: str
     port: int
+    data_dir: str
+    restripe_max_stripe_data_bytes: int
+    restripe_max_stripe_count: int
+    restripe_commit_wait_seconds: float
+    restripe_fetch_concurrency: int
+    restripe_pause_after_stage_seconds: float
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -43,4 +49,23 @@ class Settings:
             manifest_retries=int(os.environ.get("MANIFEST_RETRIES", "60")),
             host=os.environ.get("HOST", "0.0.0.0"),
             port=int(os.environ.get("PORT", "8000")),
+            # Object data root shared with the shard source (restripe writes
+            # the new layout here and flips manifest.json atomically).
+            data_dir=os.environ.get("DATA_DIR", "/data").rstrip("/"),
+            restripe_max_stripe_data_bytes=int(
+                os.environ.get("RESTRIPE_MAX_STRIPE_DATA_BYTES", str(256 * 1024 * 1024))
+            ),
+            restripe_max_stripe_count=int(
+                os.environ.get("RESTRIPE_MAX_STRIPE_COUNT", "1000000")
+            ),
+            restripe_commit_wait_seconds=float(
+                os.environ.get("RESTRIPE_COMMIT_WAIT_SECONDS", "30")
+            ),
+            restripe_fetch_concurrency=int(
+                os.environ.get("RESTRIPE_FETCH_CONCURRENCY", "16")
+            ),
+            # Test hook: pause between staging and commit (default 0).
+            restripe_pause_after_stage_seconds=float(
+                os.environ.get("RESTRIPE_PAUSE_AFTER_STAGE_SECONDS", "0")
+            ),
         )

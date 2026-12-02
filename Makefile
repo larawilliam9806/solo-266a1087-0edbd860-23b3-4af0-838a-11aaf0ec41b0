@@ -10,7 +10,8 @@ DATA_DIR ?= ./data
 OID ?= demo-archive-001
 
 .PHONY: help seed test unit compose-up compose-down compose-build demo selftest \
-        local-seed local-source local-api local-check clean
+        local-seed local-source local-api local-check restripe-check restripe-selftest \
+        restripe-demo clean
 
 help:
 	@echo "Targets:"
@@ -22,6 +23,9 @@ help:
 	@echo "  compose-down   docker compose down"
 	@echo "  demo            Run scripts/demo.sh against $(API_URL)/$(SOURCE_URL)"
 	@echo "  selftest        Run scripts/selftest.py against live services"
+	@echo "  restripe-demo   Same-range reads before/after a stripe-width change"
+	@echo "  restripe-selftest  Restripe concurrency + failure selftest (live stack)"
+	@echo "  restripe-check  Full no-Docker restripe check (incl. restart persistence)"
 	@echo "  local-check     Seed + unit tests + start both apps + selftest + demo"
 
 seed:
@@ -60,11 +64,22 @@ local-source:
 local-api:
 	MANIFEST_URL=http://127.0.0.1:8081/manifest/$(OID) \
 	SHARD_SOURCE_BASE_URL=http://127.0.0.1:8081 \
-	SHARD_TIMEOUT_SECONDS=2 PYTHONPATH=api \
+	SHARD_TIMEOUT_SECONDS=2 DATA_DIR=$(abspath $(DATA_DIR)) PYTHONPATH=api \
 	  $(PYTHON) -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 local-check:
 	bash scripts/local_check.sh
+
+restripe-demo:
+	API_URL=$(API_URL) SOURCE_URL=$(SOURCE_URL) OBJECT_ID=$(OID) bash scripts/restripe_demo.sh
+
+restripe-selftest:
+	$(PYTHON) scripts/restripe_selftest.py --api $(API_URL) --source $(SOURCE_URL) \
+	  --object-id $(OID) --original $(DATA_DIR)/objects/$(OID)/object.bin \
+	  --data-dir $(DATA_DIR)
+
+restripe-check:
+	PYTHON=$(PYTHON) bash scripts/restripe_local_check.sh
 
 clean:
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
